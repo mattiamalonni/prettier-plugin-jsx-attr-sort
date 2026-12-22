@@ -45,7 +45,7 @@
     "prepublishOnly": "npm run check && npm run build && npm run check:package"
   },
   "dependencies": {
-    "@babel/parser": "^7.28.0"
+    "@babel/parser": "^8.1.9"
   },
   "peerDependencies": {
     "prettier": "^3.0.0"
