@@ -7,11 +7,4 @@ export default defineConfig({
   clean: true,
   platform: "node",
   target: "node18",
-  external: [
-    "prettier",
-    "@babel/parser",
-    "@babel/types",
-    "@babel/generator",
-    "@babel/traverse",
-  ],
 });

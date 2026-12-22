@@ -1,45 +1,63 @@
 {
   "name": "prettier-plugin-jsx-attr-sort",
-  "version": "1.0.4",
-  "description": "Prettier plugin for sorting JSX attributes",
+  "version": "1.0.5",
+  "description": "Prettier plugin that sorts JSX attributes and leaves the rest of the code untouched",
   "keywords": [
     "prettier",
-    "plugin",
+    "prettier-plugin",
     "jsx",
+    "tsx",
+    "react",
     "attributes",
+    "props",
     "sort"
   ],
+  "homepage": "https://github.com/mattiamalonni/prettier-plugin-jsx-attr-sort#readme",
+  "bugs": "https://github.com/mattiamalonni/prettier-plugin-jsx-attr-sort/issues",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/mattiamalonni/prettier-plugin-jsx-attr-sort.git"
+  },
+  "license": "MIT",
   "author": "Mattia Malonni",
   "type": "module",
+  "sideEffects": false,
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./package.json": "./package.json"
+  },
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
   "files": [
-    "dist"
+    "dist",
+    "CHANGELOG.md"
   ],
-  "repository": {
-    "type": "git",
-    "url": "https://github.com/mattiamalonni/prettier-plugin-jsx-attr-sort"
-  },
   "scripts": {
     "build": "tsup",
+    "format": "prettier --write .",
+    "typecheck": "tsc --noEmit",
     "test": "vitest run",
-    "prepublishOnly": "npm run build"
+    "check": "prettier --check . && npm run typecheck && npm test",
+    "check:package": "publint --strict && attw --pack . --profile esm-only",
+    "prepublishOnly": "npm run check && npm run build && npm run check:package"
   },
-  "license": "MIT",
+  "dependencies": {
+    "@babel/parser": "^7.28.0"
+  },
   "peerDependencies": {
     "prettier": "^3.0.0"
   },
   "devDependencies": {
-    "@babel/generator": "^7.28.0",
-    "@babel/parser": "^7.28.0",
-    "@babel/traverse": "^7.28.0",
+    "@arethetypeswrong/cli": "^0.18.6",
     "@babel/types": "^7.28.1",
-    "@types/babel__generator": "^7.27.0",
-    "@types/babel__traverse": "^7.20.7",
-    "prettier": "^3.6.2",
-    "tsup": "^8.5.0",
-    "typescript": "^5.8.3",
-    "vitest": "^3.2.4"
+    "prettier": "^3.9.9",
+    "publint": "^0.3.25",
+    "tsup": "^8.5.1",
+    "typescript": "^5.9.3",
+    "vitest": "^4.1.12"
   },
   "engines": {
     "node": ">=18.0.0"

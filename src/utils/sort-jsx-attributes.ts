@@ -1,41 +1,57 @@
-import { isJSXIdentifier, isJSXSpreadAttribute, JSXAttribute, JSXSpreadAttribute } from "@babel/types";
+import type { JSXAttribute, JSXOpeningElement } from "@babel/types";
 
 const SPECIAL_ATTRS = ["key", "ref"];
 
-export function sortJSXAttributes(attributes: (JSXAttribute | JSXSpreadAttribute)[]) {
-  const result: (JSXAttribute | JSXSpreadAttribute)[] = [];
-  let buffer: JSXAttribute[] = [];
+export interface AttributeSegment {
+  attributes: JSXAttribute[];
+  sorted: JSXAttribute[];
+  start: number;
+  end: number;
+}
 
-  const flush = () => {
-    const specialAttrs = buffer
-      .filter((a) => isJSXIdentifier(a.name) && SPECIAL_ATTRS.includes(a.name.name))
-      .sort((a, b) => {
-        const nameA = isJSXIdentifier(a.name) ? a.name.name : "";
-        const nameB = isJSXIdentifier(b.name) ? b.name.name : "";
-        return SPECIAL_ATTRS.indexOf(nameA) - SPECIAL_ATTRS.indexOf(nameB);
-      });
+export function getAttributeName({ name }: JSXAttribute): string {
+  return name.type === "JSXNamespacedName" ? `${name.namespace.name}:${name.name.name}` : name.name;
+}
 
-    const normalAttrs = buffer
-      .filter((a) => isJSXIdentifier(a.name) && !SPECIAL_ATTRS.includes(a.name.name))
-      .sort((a, b) => {
-        const nameA = isJSXIdentifier(a.name) ? a.name.name : "";
-        const nameB = isJSXIdentifier(b.name) ? b.name.name : "";
-        return nameA.localeCompare(nameB);
-      });
+export function compareAttributes(a: JSXAttribute, b: JSXAttribute): number {
+  const nameA = getAttributeName(a);
+  const nameB = getAttributeName(b);
+  const specialA = SPECIAL_ATTRS.indexOf(nameA);
+  const specialB = SPECIAL_ATTRS.indexOf(nameB);
 
-    result.push(...specialAttrs, ...normalAttrs);
-    buffer = [];
+  if (specialA !== -1 || specialB !== -1) {
+    if (specialA === -1) return 1;
+    if (specialB === -1) return -1;
+    return specialA - specialB;
+  }
+
+  return nameA.localeCompare(nameB, "en");
+}
+
+/**
+ * Splits the attributes of an element at every spread, since moving an attribute across a spread
+ * can change which value wins, and returns only the segments that are not sorted yet.
+ */
+export function getSortableSegments(element: JSXOpeningElement): AttributeSegment[] {
+  const segments: AttributeSegment[] = [];
+  let attributes: JSXAttribute[] = [];
+  let start = element.name.end!;
+
+  const flush = (end: number) => {
+    const sorted = [...attributes].sort(compareAttributes);
+    if (sorted.some((attr, i) => attr !== attributes[i])) segments.push({ attributes, sorted, start, end });
+    attributes = [];
   };
 
-  for (const attr of attributes) {
-    if (isJSXSpreadAttribute(attr)) {
-      flush();
-      result.push(attr);
+  for (const attr of element.attributes) {
+    if (attr.type === "JSXSpreadAttribute") {
+      flush(attr.start!);
+      start = attr.end!;
     } else {
-      buffer.push(attr);
+      attributes.push(attr);
     }
   }
 
-  flush();
-  return result;
+  flush(element.end!);
+  return segments;
 }
