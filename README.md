@@ -1,5 +1,9 @@
 # prettier-plugin-jsx-attr-sort
 
+[![npm](https://img.shields.io/npm/v/prettier-plugin-jsx-attr-sort)](https://www.npmjs.com/package/prettier-plugin-jsx-attr-sort)
+[![CI](https://github.com/mattiamalonni/prettier-plugin-jsx-attr-sort/actions/workflows/ci.yml/badge.svg)](https://github.com/mattiamalonni/prettier-plugin-jsx-attr-sort/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/npm/l/prettier-plugin-jsx-attr-sort)](LICENSE)
+
 A Prettier plugin that automatically sorts JSX attributes for improved code consistency and readability.
 
 ## Features
@@ -30,7 +34,13 @@ pnpm add --save-dev prettier-plugin-jsx-attr-sort
 
 ## Usage
 
-Once installed, the plugin will automatically be used by Prettier when formatting JSX/TSX files. No additional configuration is required.
+Add the plugin to your Prettier configuration:
+
+```json
+{
+  "plugins": ["prettier-plugin-jsx-attr-sort"]
+}
+```
 
 ### Before
 
@@ -59,30 +69,23 @@ Once installed, the plugin will automatically be used by Prettier when formattin
   className="btn-primary"
   data-testid="submit-button"
   disabled={isDisabled}
-  type="button"
   onClick={handleClick}
+  type="button"
 >
   Submit
 </Button>
-```
-
-## Configuration
-
-This plugin works with your existing Prettier configuration. You can add it to your `.prettierrc` file:
-
-```json
-{
-  "plugins": ["prettier-plugin-jsx-attr-sort"]
-}
 ```
 
 ## How it works
 
 The plugin follows these sorting rules:
 
-1. **Special attributes first**: `key` and `ref` attributes are always placed at the beginning
+1. **Special attributes first**: `key` and `ref` come before the other attributes
 2. **Alphabetical sorting**: All other attributes are sorted alphabetically
-3. **Spread preservation**: Spread attributes (`{...props}`) remain in their original position and don't interfere with sorting of regular attributes
+3. **Spread preservation**: Spread attributes (`{...props}`) remain in their original position, and attributes are never moved across them, since that could change which value wins
+4. **Comments**: attributes with a comment between them are left as they are, and so is code marked with `prettier-ignore`
+
+Only the attributes move: the rest of the file is passed to Prettier untouched.
 
 ### Example with spread attributes
 
@@ -100,13 +103,13 @@ The plugin follows these sorting rules:
 
 // After
 <Component
-  key="example"
   onClick={handleClick}
   {...commonProps}
-  aria-label="Example"
   className="example"
   disabled={true}
   {...moreProps}
+  key="example"
+  aria-label="Example"
 />
 ```
 
@@ -117,14 +120,12 @@ The plugin follows these sorting rules:
 
 ## Tailwind CSS Compatibility
 
-I've opened a Pull Request to add support for plugin composition, which would allow you to use both `prettier-plugin-jsx-attr-sort` and `prettier-plugin-tailwindcss` together seamlessly.
-
-**👍 Please upvote and support the PR:** [prettier-plugin-tailwindcss#383](https://github.com/tailwindlabs/prettier-plugin-tailwindcss/pull/383)
+This plugin and `prettier-plugin-tailwindcss` cannot be active in the same Prettier run: both replace the same parsers, so only the one listed last in `plugins` has an effect. The [pull request](https://github.com/tailwindlabs/prettier-plugin-tailwindcss/pull/383) that would have made them work together was closed.
 
 ## Contributing
 
 Contributions are welcome! Please feel free to submit a Pull Request.
 
----
+## License
 
-**Note**: This plugin modifies the AST during the preprocessing step to ensure attributes are sorted before Prettier formats the code. This approach ensures consistent formatting while maintaining compatibility with Prettier's formatting rules.
+[MIT](LICENSE)
