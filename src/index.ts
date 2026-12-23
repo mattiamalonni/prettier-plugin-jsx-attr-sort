@@ -6,18 +6,27 @@ import {
   type SupportOption,
 } from 'prettier';
 
+import type { Order } from './order.ts';
 import { sortAttributes, type Dialect } from './sort-attributes.ts';
 
 type MaybeLazyParser = Parser | (() => Parser | Promise<Parser>);
 
 export interface JsxAttrSortOptions {
   /**
-   * Attributes to place first, in this order. `*` matches any characters, as in `data-*`, and
-   * `<shorthand>` stands for the attributes without a value.
+   * Attributes to place first, in this order. `*` matches any characters, as in `data-*`.
+   * `<shorthand>` stands for the attributes without a value, and `<callback>` for the ones such as
+   * `onClick`. `img[src]` is only for the elements with that name.
    */
   jsxAttrSortFirst: string[];
   /** Attributes to place last, in this order. It supports the same patterns. */
   jsxAttrSortLast: string[];
+  /**
+   * How to sort the other attributes:
+   * - `alphabetical`: `x1`, `x10`, `x2`
+   * - `natural`: like `alphabetical`, but numbers count as such: `x1`, `x2`, `x10`
+   * - `none`: leave them in their order
+   */
+  jsxAttrSortOrder: Order;
   /** Elements to leave as they are. `*` matches any characters, as in `motion.*`. */
   jsxAttrSortIgnoreElements: string[];
   /**
@@ -48,6 +57,17 @@ export const options: Record<keyof JsxAttrSortOptions, SupportOption> = {
     array: true,
     default: [{ value: [] }],
     description: 'Attributes to place last, in this order. "*" matches any characters.',
+  },
+  jsxAttrSortOrder: {
+    type: 'choice',
+    category: 'JSX',
+    default: 'alphabetical',
+    description: 'How to sort the attributes that do not go first or last.',
+    choices: [
+      { value: 'alphabetical', description: 'In alphabetical order.' },
+      { value: 'natural', description: 'In alphabetical order, with numbers by their value.' },
+      { value: 'none', description: 'Leave them in their order.' },
+    ],
   },
   jsxAttrSortIgnoreElements: {
     type: 'string',

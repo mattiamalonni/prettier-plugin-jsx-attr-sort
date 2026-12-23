@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.3.0
+
+### Added
+
+- Rules for some elements only in `jsxAttrSortFirst` and `jsxAttrSortLast`, such as `img[src]` and `motion.*[animate]`.
+- `<callback>` in the same options, for the attributes such as `onClick`. Unlike `on*`, it does not include `only`.
+- `jsxAttrSortOrder`, to sort numbers by their value (`x2` before `x10`) or to leave the other attributes in their order.
+- `jsx-attr-sort-ignore-file` comment, to skip a whole file.
+
 ## 1.2.0
 
 ### Added

@@ -5,11 +5,35 @@ export interface Sortable {
   isShorthand: boolean;
 }
 
+/**
+ * How to sort the attributes that do not go first or last:
+ * - `alphabetical`: `x1`, `x10`, `x2`
+ * - `natural`: like `alphabetical`, but numbers count as such: `x1`, `x2`, `x10`
+ * - `none`: leave them in their order
+ */
+export type Order = 'alphabetical' | 'natural' | 'none';
+
 export type Compare = (a: Sortable, b: Sortable) => number;
+/** Creates the function that sorts the attributes of an element. */
+export type GetCompare = (element: string) => Compare;
 
-const SHORTHAND = '<shorthand>';
+type Test = (item: Sortable) => boolean;
 
-const collator = new Intl.Collator('en');
+/** Names that stand for a group of attributes. */
+const TOKENS: Record<string, Test> = {
+  '<shorthand>': ({ isShorthand }) => isShorthand,
+  '<callback>': ({ name }) => /^on[A-Z]/.test(name),
+};
+
+/** An attribute of some elements only, as in `img[src]`. */
+const SELECTOR = /^([^[\]]+)\[([^[\]]+)\]$/;
+
+interface Rule {
+  position: number;
+  isGroup: boolean;
+  isForElement: boolean;
+  test: Test;
+}
 
 const toRegExp = (pattern: string) =>
   new RegExp(`^${pattern.replace(/[.+?^${}()|[\]\\]/g, '\\$&').replaceAll('*', '.*')}$`);
@@ -20,48 +44,81 @@ export function createNameMatcher(patterns: readonly string[]): (name: string) =
   return (name) => regExps.some((regExp) => regExp.test(name));
 }
 
-/** Creates two functions that return the position of an attribute in a list, or -1. */
-function createFinders(patterns: readonly string[]) {
-  const exact = new Map(patterns.map((pattern, index) => [pattern, index]));
-  const groups = patterns.flatMap((pattern, index) => {
-    if (pattern === SHORTHAND) return [{ index, test: (item: Sortable) => item.isShorthand }];
-    if (!pattern.includes('*')) return [];
-    const regExp = toRegExp(pattern);
-    return [{ index, test: (item: Sortable) => regExp.test(item.name) }];
-  });
-
-  return {
-    findExact: (item: Sortable) => exact.get(item.name) ?? -1,
-    findGroup: (item: Sortable) => groups.find(({ test }) => test(item))?.index ?? -1,
-  };
+function createTest(pattern: string): Test {
+  const token = Object.hasOwn(TOKENS, pattern) ? TOKENS[pattern] : undefined;
+  if (token) return token;
+  if (!pattern.includes('*')) return ({ name }) => name === pattern;
+  const regExp = toRegExp(pattern);
+  return ({ name }) => regExp.test(name);
 }
 
-/** Sorts attributes alphabetically, except for the ones that go first or last. */
-export function createCompare(first: readonly string[], last: readonly string[]): Compare {
-  const firstFinders = createFinders(first);
-  const lastFinders = createFinders(last);
-  const ranks = new Map<string, number>();
+/**
+ * Selects the rules about an element, from the most specific, which wins over the others. Positions
+ * are negative for the first attributes.
+ */
+function getRules(first: readonly string[], last: readonly string[], element: string): Rule[] {
+  const toRules = (patterns: readonly string[], offset: number): Rule[] =>
+    patterns.flatMap((pattern, index) => {
+      const [, elementPattern, attribute = pattern] = SELECTOR.exec(pattern) ?? [];
+      if (elementPattern && !toRegExp(elementPattern).test(element)) return [];
+      return {
+        position: index + offset,
+        isGroup: attribute.includes('*') || Object.hasOwn(TOKENS, attribute),
+        isForElement: elementPattern !== undefined,
+        test: createTest(attribute),
+      };
+    });
 
-  // Negative for the first attributes, zero for the others, positive for the last ones
-  const findRank = (item: Sortable): number => {
-    for (const find of ['findExact', 'findGroup'] as const) {
-      const firstPosition = firstFinders[find](item);
-      if (firstPosition !== -1) return firstPosition - first.length;
-      const lastPosition = lastFinders[find](item);
-      if (lastPosition !== -1) return lastPosition + 1;
-    }
-    return 0;
+  const rules = [...toRules(first, -first.length), ...toRules(last, 1)];
+  return [
+    ...rules.filter(({ isGroup, isForElement }) => !isGroup && isForElement),
+    ...rules.filter(({ isGroup, isForElement }) => !isGroup && !isForElement),
+    ...rules.filter(({ isGroup, isForElement }) => isGroup && isForElement),
+    ...rules.filter(({ isGroup, isForElement }) => isGroup && !isForElement),
+  ];
+}
+
+const COLLATORS = {
+  alphabetical: new Intl.Collator('en'),
+  natural: new Intl.Collator('en', { numeric: true }),
+};
+
+/** Sorts attributes in the given order, except for the ones that go first or last. */
+export function createGetCompare(
+  first: readonly string[],
+  last: readonly string[],
+  order: Order,
+): GetCompare {
+  const hasSelectors = [...first, ...last].some((pattern) => SELECTOR.test(pattern));
+  const cache = new Map<string, Compare>();
+
+  const createCompare = (element: string): Compare => {
+    const rules = getRules(first, last, element);
+    const ranks = new Map<string, number>();
+
+    // Negative for the first attributes, zero for the others, positive for the last ones
+    const rank = (item: Sortable): number => {
+      const key = item.isShorthand ? item.name : `${item.name}=`;
+      let value = ranks.get(key);
+      if (value === undefined) {
+        value = rules.find(({ test }) => test(item))?.position ?? 0;
+        ranks.set(key, value);
+      }
+      return value;
+    };
+
+    return (a, b) =>
+      rank(a) - rank(b) || (order === 'none' ? 0 : COLLATORS[order].compare(a.name, b.name));
   };
 
-  const rank = (item: Sortable): number => {
-    const key = item.isShorthand ? item.name : `${item.name}=`;
-    let value = ranks.get(key);
-    if (value === undefined) {
-      value = findRank(item);
-      ranks.set(key, value);
+  return (element) => {
+    // Without selectors, the order is the same for every element
+    const key = hasSelectors ? element : '';
+    let compare = cache.get(key);
+    if (!compare) {
+      compare = createCompare(key);
+      cache.set(key, compare);
     }
-    return value;
+    return compare;
   };
-
-  return (a, b) => rank(a) - rank(b) || collator.compare(a.name, b.name);
 }

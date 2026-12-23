@@ -125,11 +125,18 @@ Only the attributes move: the rest of the file is passed to Prettier untouched.
 | --------------------------- | ---------------- | -------------------------------------------------------------------------------------------------- |
 | `jsxAttrSortFirst`          | `["key", "ref"]` | Attributes to place first, in the given order                                                      |
 | `jsxAttrSortLast`           | `[]`             | Attributes to place last, in the given order                                                       |
+| `jsxAttrSortOrder`          | `"alphabetical"` | How to sort the others: `"natural"` puts `x2` before `x10`, `"none"` leaves them in their order    |
 | `jsxAttrSortIgnoreElements` | `[]`             | Elements to leave as they are, such as `["Trans", "motion.*"]`                                     |
 | `jsxAttrSortComments`       | `"skip"`         | `"move"` also sorts attributes with [comments](#comments) between them                             |
 | `jsxAttrSortKeepGroups`     | `false`          | Sort the attributes between two blank lines on their own, so that you can group them as you prefer |
 
-In the lists, `*` matches any characters. In the first two, `<shorthand>` stands for the attributes without a value, such as `disabled`. An exact name always wins over them.
+In the lists, `*` matches any characters. The first two also accept:
+
+- `<shorthand>`: the attributes without a value, such as `disabled`
+- `<callback>`: the ones such as `onClick`, but not `only`
+- `img[src]`: an attribute of some elements only, as in `motion.*[animate]`
+
+An exact name wins over a group, and a rule for some elements wins over the same one for all of them.
 
 For example, to start with `id` and the attributes without a value, and end with the event handlers:
 
@@ -137,7 +144,16 @@ For example, to start with `id` and the attributes without a value, and end with
 {
   "plugins": ["prettier-plugin-jsx-attr-sort"],
   "jsxAttrSortFirst": ["key", "ref", "id", "<shorthand>"],
-  "jsxAttrSortLast": ["on*"]
+  "jsxAttrSortLast": ["<callback>"]
+}
+```
+
+To start with the most important attributes of each element:
+
+```json
+{
+  "plugins": ["prettier-plugin-jsx-attr-sort"],
+  "jsxAttrSortFirst": ["key", "ref", "img[src]", "img[alt]", "input[type]", "input[name]"]
 }
 ```
 
@@ -177,6 +193,8 @@ Put a comment before an element to leave its attributes as they are, including t
 ```
 
 Prettier still formats it, unlike with `prettier-ignore`, which this plugin follows too.
+
+To skip a whole file, write `// jsx-attr-sort-ignore-file` anywhere in it.
 
 ## Tailwind CSS and Other Plugins
 

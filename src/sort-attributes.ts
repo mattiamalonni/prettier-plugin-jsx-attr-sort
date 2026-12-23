@@ -8,13 +8,14 @@ import type {
   Node,
 } from '@babel/types';
 
-import { createCompare, createNameMatcher, type Compare } from './order.ts';
+import { createGetCompare, createNameMatcher, type Compare, type Order } from './order.ts';
 
 export type Dialect = 'flow' | 'typescript';
 
 export interface SortOptions {
   jsxAttrSortFirst: readonly string[];
   jsxAttrSortLast: readonly string[];
+  jsxAttrSortOrder: Order;
   jsxAttrSortIgnoreElements: readonly string[];
   jsxAttrSortComments: 'skip' | 'move';
   jsxAttrSortKeepGroups: boolean;
@@ -104,6 +105,7 @@ function visit(root: Node, callback: (node: Node) => void): void {
   }
 }
 
+const IGNORE_FILE_COMMENT = 'jsx-attr-sort-ignore-file';
 const IGNORE_COMMENTS = new Set(['prettier-ignore', 'jsx-attr-sort-ignore']);
 
 /** Finds the code that follows each comment that asks to leave it as it is. */
@@ -279,15 +281,22 @@ export function sortAttributes(code: string, dialect: Dialect, options: SortOpti
   const ast = parseCode(code, dialect);
   if (!ast) return code;
 
-  const compare = createCompare(options.jsxAttrSortFirst, options.jsxAttrSortLast);
-  const isIgnoredElement = createNameMatcher(options.jsxAttrSortIgnoreElements);
   const comments = ast.comments ?? [];
+  if (comments.some(({ value }) => value.trim() === IGNORE_FILE_COMMENT)) return code;
+
+  const getCompare = createGetCompare(
+    options.jsxAttrSortFirst,
+    options.jsxAttrSortLast,
+    options.jsxAttrSortOrder,
+  );
+  const isIgnoredElement = createNameMatcher(options.jsxAttrSortIgnoreElements);
   const segments: Segment[] = [];
 
   visit(ast.program, (node) => {
     if (node.type !== 'JSXOpeningElement' || node.attributes.length < 2) return;
-    if (!isIgnoredElement(getElementName(node.name)))
-      segments.push(...getSegments(code, node, compare, options.jsxAttrSortKeepGroups));
+    const name = getElementName(node.name);
+    if (isIgnoredElement(name)) return;
+    segments.push(...getSegments(code, node, getCompare(name), options.jsxAttrSortKeepGroups));
   });
   if (segments.length === 0) return code;
 

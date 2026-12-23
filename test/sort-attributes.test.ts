@@ -5,6 +5,7 @@ const sort = (code: string, options: Partial<SortOptions> = {}) =>
   sortAttributes(code, 'typescript', {
     jsxAttrSortFirst: ['key', 'ref'],
     jsxAttrSortLast: [],
+    jsxAttrSortOrder: 'alphabetical',
     jsxAttrSortIgnoreElements: [],
     jsxAttrSortComments: 'skip',
     jsxAttrSortKeepGroups: false,
@@ -191,6 +192,57 @@ describe('Groups', () => {
   it('should prefer an exact name over a pattern of the other list', () => {
     const options = { jsxAttrSortFirst: ['data-*'], jsxAttrSortLast: ['data-testid'] };
     expect(sort('<A data-testid z data-a />', options)).toBe('<A data-a z data-testid />');
+  });
+});
+
+describe('Callbacks', () => {
+  it('should not include the other names that start with "on"', () => {
+    expect(sort('<A onClick z only onBlur={f} />', { jsxAttrSortLast: ['<callback>'] })).toBe(
+      '<A only z onBlur={f} onClick />',
+    );
+  });
+});
+
+describe('Rules for some elements', () => {
+  const options = {
+    jsxAttrSortFirst: ['key', 'img[src]', 'img[alt]', 'motion.*[animate*]', 'id'],
+    jsxAttrSortLast: ['className', 'Icon[className]', 'Icon[<shorthand>]'],
+  };
+
+  it('should apply only to them', () => {
+    expect(sort('<img b alt src a key />', options)).toBe('<img key src alt a b />');
+    expect(sort('<Image src alt />', options)).toBe('<Image alt src />');
+    expect(sort('<motion.div id a animateX />', options)).toBe('<motion.div animateX id a />');
+    expect(sort('<Icon a className="b" b="c" id />', options)).toBe(
+      '<Icon id b="c" className="b" a />',
+    );
+  });
+
+  it('should win over the other rules', () => {
+    const rules = { jsxAttrSortFirst: ['type'], jsxAttrSortLast: ['input[type]'] };
+    expect(sort('<A><button a type /><input type z /></A>', rules)).toBe(
+      '<A><button type a /><input z type /></A>',
+    );
+  });
+});
+
+describe('Order of the others', () => {
+  it('should read numbers when asked', () => {
+    const code = '<A x10 x2 key x1 />';
+    expect(sort(code)).toBe('<A key x1 x10 x2 />');
+    expect(sort(code, { jsxAttrSortOrder: 'natural' })).toBe('<A key x1 x2 x10 />');
+  });
+
+  it('should leave them alone when asked', () => {
+    const options = { jsxAttrSortOrder: 'none', jsxAttrSortLast: ['on*'] } as const;
+    expect(sort('<A z onClick b key a />', options)).toBe('<A key z b a onClick />');
+  });
+});
+
+describe('Ignored files', () => {
+  it('should be left alone', () => {
+    const code = 'const a = <A b a />;\n/* jsx-attr-sort-ignore-file */\nconst b = <A b a />;';
+    expect(sort(code)).toBe(code);
   });
 });
 

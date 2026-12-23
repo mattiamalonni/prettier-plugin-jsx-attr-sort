@@ -81,6 +81,9 @@ describe('formatting', () => {
   it('reads the options', async () => {
     const options = { jsxAttrSortFirst: ['id'], jsxAttrSortLast: ['on*'] };
     expect(await run('<A z onClick key a id />;', options)).toBe('<A id a key z onClick />;\n');
+    const natural = { jsxAttrSortOrder: 'natural' } as const;
+    expect(await run('<A x10 x9 />;', natural)).toBe('<A x9 x10 />;\n');
+    await expect(run('<A />;', { jsxAttrSortOrder: 'x' as never })).rejects.toThrow();
   });
 });
 
