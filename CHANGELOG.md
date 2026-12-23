@@ -1,5 +1,17 @@
 # Changelog
 
+## 1.1.0
+
+### Added
+
+- Works together with `prettier-plugin-tailwindcss` and other plugins that change the same parsers: list this one last.
+- `jsxAttrSortFirst` and `jsxAttrSortLast` options, with wildcards such as `on*`.
+- Support for the `acorn`, `babel-flow`, `espree`, `flow` and `meriyah` parsers.
+
+### Changed
+
+- Files that cannot contain JSX are no longer parsed twice, and each parser is loaded only when it is needed.
+
 ## 1.0.5
 
 ### Fixed

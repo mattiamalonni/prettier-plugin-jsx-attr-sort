@@ -11,8 +11,9 @@ A Prettier plugin that automatically sorts JSX attributes for improved code cons
 - ✅ Sorts JSX attributes alphabetically
 - ✅ Keeps special attributes (`key`, `ref`) at the beginning
 - ✅ Preserves spread attributes in their original position
-- ✅ Works with TypeScript and JavaScript
-- ✅ Seamlessly integrates with your existing Prettier configuration
+- ✅ Lets you choose which attributes go first and last
+- ✅ Works with TypeScript, JavaScript and Flow
+- ✅ Works together with `prettier-plugin-tailwindcss` and other plugins
 
 ## Installation
 
@@ -80,7 +81,7 @@ Add the plugin to your Prettier configuration:
 
 The plugin follows these sorting rules:
 
-1. **Special attributes first**: `key` and `ref` come before the other attributes
+1. **Special attributes first**: `key` and `ref` come before the other attributes, unless you [choose others](#options)
 2. **Alphabetical sorting**: All other attributes are sorted alphabetically
 3. **Spread preservation**: Spread attributes (`{...props}`) remain in their original position, and attributes are never moved across them, since that could change which value wins
 4. **Comments**: attributes with a comment between them are left as they are, and so is code marked with `prettier-ignore`
@@ -118,9 +119,41 @@ Only the attributes move: the rest of the file is passed to Prettier untouched.
 - Node.js >= 18.0.0
 - Prettier >= 3.0.0
 
-## Tailwind CSS Compatibility
+## Options
 
-This plugin and `prettier-plugin-tailwindcss` cannot be active in the same Prettier run: both replace the same parsers, so only the one listed last in `plugins` has an effect. The [pull request](https://github.com/tailwindlabs/prettier-plugin-tailwindcss/pull/383) that would have made them work together was closed.
+| Option             | Default          | Description                                   |
+| ------------------ | ---------------- | --------------------------------------------- |
+| `jsxAttrSortFirst` | `["key", "ref"]` | Attributes to place first, in the given order |
+| `jsxAttrSortLast`  | `[]`             | Attributes to place last, in the given order  |
+
+`*` matches any characters. For example, to start with `id` and end with the event handlers:
+
+```json
+{
+  "plugins": ["prettier-plugin-jsx-attr-sort"],
+  "jsxAttrSortFirst": ["key", "ref", "id"],
+  "jsxAttrSortLast": ["on*"]
+}
+```
+
+## Tailwind CSS and Other Plugins
+
+Prettier uses only the last plugin that handles a language. This plugin runs the one listed before it too, so list it **last**:
+
+```json
+{
+  "plugins": [
+    "@ianvs/prettier-plugin-sort-imports",
+    "prettier-plugin-tailwindcss",
+    "prettier-plugin-jsx-attr-sort"
+  ]
+}
+```
+
+> [!NOTE]
+> The Tailwind CSS documentation asks to list `prettier-plugin-tailwindcss` last. With this plugin, it goes second to last.
+>
+> Plugins that change the code before it is parsed, such as the ones that sort imports, need Prettier 3.7 or later.
 
 ## Contributing
 
