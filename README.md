@@ -215,7 +215,7 @@ Prettier uses only the last plugin that handles a language. This plugin runs the
 >
 > Plugins that change the code before it is parsed, such as the ones that sort imports, need Prettier 3.7 or later.
 
-[`@prettier/plugin-oxc`](https://github.com/prettier/prettier/tree/main/packages/plugin-oxc) and [`@prettier/plugin-hermes`](https://github.com/prettier/prettier/tree/main/packages/plugin-hermes) work in the same way: list them before this plugin.
+[`@prettier/plugin-oxc`](https://github.com/prettier/prettier/tree/main/packages/plugin-oxc) and [`@prettier/plugin-hermes`](https://www.npmjs.com/package/@prettier/plugin-hermes) work in the same way: list them before this plugin.
 
 ## Contributing
 
