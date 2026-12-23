@@ -1,5 +1,20 @@
 # Changelog
 
+## 1.2.0
+
+### Added
+
+- `jsxAttrSortComments: "move"`, to sort attributes with comments between them and move each comment together with its attribute.
+- `jsxAttrSortKeepGroups`, to sort the attributes between two blank lines on their own.
+- `jsxAttrSortIgnoreElements`, to leave some elements as they are.
+- `<shorthand>` in `jsxAttrSortFirst` and `jsxAttrSortLast`, for the attributes without a value.
+- `jsx-attr-sort-ignore` comment, to skip the sorting but not the formatting.
+- Support for MDX files, `@prettier/plugin-oxc` and `@prettier/plugin-hermes`.
+
+### Fixed
+
+- An exact name in one list now wins over a wildcard in the other one.
+
 ## 1.1.0
 
 ### Added

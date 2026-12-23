@@ -1,13 +1,23 @@
 import { parse, type ParserPlugin } from '@babel/parser';
-import type { Comment, File, JSXAttribute, JSXOpeningElement, Node } from '@babel/types';
+import type {
+  Comment,
+  File,
+  JSXAttribute,
+  JSXMemberExpression,
+  JSXOpeningElement,
+  Node,
+} from '@babel/types';
 
-import { createCompare, type Compare } from './order.ts';
+import { createCompare, createNameMatcher, type Compare } from './order.ts';
 
 export type Dialect = 'flow' | 'typescript';
 
 export interface SortOptions {
   jsxAttrSortFirst: readonly string[];
   jsxAttrSortLast: readonly string[];
+  jsxAttrSortIgnoreElements: readonly string[];
+  jsxAttrSortComments: 'skip' | 'move';
+  jsxAttrSortKeepGroups: boolean;
 }
 
 interface Range {
@@ -18,6 +28,8 @@ interface Range {
 /** The source text of `from` replaces what is between `start` and `end`. */
 interface Move extends Range {
   from: Range;
+  prefix: string;
+  suffix: string;
 }
 
 /** Attributes that can be sorted, and the space around them. */
@@ -25,6 +37,8 @@ interface Segment extends Range {
   attributes: JSXAttribute[];
   sorted: JSXAttribute[];
 }
+
+const BLANK_LINE = /\r?\n[ \t]*\r?\n/;
 
 const METADATA_KEYS = new Set(['loc', 'range', 'extra', 'errors', 'comments', 'tokens']);
 
@@ -90,9 +104,11 @@ function visit(root: Node, callback: (node: Node) => void): void {
   }
 }
 
-/** Finds the code that follows each `prettier-ignore` comment. */
+const IGNORE_COMMENTS = new Set(['prettier-ignore', 'jsx-attr-sort-ignore']);
+
+/** Finds the code that follows each comment that asks to leave it as it is. */
 function findIgnoredRanges(root: Node, comments: readonly Comment[]): Range[] {
-  const markers = comments.filter((comment) => comment.value.trim() === 'prettier-ignore');
+  const markers = comments.filter((comment) => IGNORE_COMMENTS.has(comment.value.trim()));
   if (markers.length === 0) return [];
 
   const next = new Map<Comment, Range>();
@@ -112,18 +128,34 @@ function findIgnoredRanges(root: Node, comments: readonly Comment[]): Range[] {
 const getName = ({ name }: JSXAttribute): string =>
   name.type === 'JSXNamespacedName' ? `${name.namespace.name}:${name.name.name}` : name.name;
 
+function getElementName(name: JSXOpeningElement['name'] | JSXMemberExpression['object']): string {
+  if (name.type === 'JSXIdentifier') return name.name;
+  if (name.type === 'JSXNamespacedName') return `${name.namespace.name}:${name.name.name}`;
+  return `${getElementName(name.object)}.${name.property.name}`;
+}
+
 /**
  * Lists the attributes that need sorting. An attribute never crosses a spread, because that could
  * change which value wins.
  */
-function getSegments(element: JSXOpeningElement, compare: Compare): Segment[] {
+function getSegments(
+  code: string,
+  element: JSXOpeningElement,
+  compare: Compare,
+  keepGroups: boolean,
+): Segment[] {
   const segments: Segment[] = [];
   let attributes: JSXAttribute[] = [];
   let start = element.name.end!;
 
   const close = (end: number) => {
-    // oxlint-disable-next-line unicorn/no-array-sort -- toSorted needs Node.js 20
-    const sorted = [...attributes].sort((a, b) => compare(getName(a), getName(b)));
+    const items = attributes.map((attribute) => ({
+      attribute,
+      name: getName(attribute),
+      isShorthand: !attribute.value,
+    }));
+    items.sort(compare);
+    const sorted = items.map(({ attribute }) => attribute);
     if (sorted.some((attribute, index) => attribute !== attributes[index])) {
       segments.push({ attributes, sorted, start, end });
     }
@@ -135,6 +167,14 @@ function getSegments(element: JSXOpeningElement, compare: Compare): Segment[] {
       close(attribute.start!);
       start = attribute.end!;
     } else {
+      const previous = attributes.at(-1);
+      if (keepGroups && previous) {
+        const offset = code.slice(previous.end!, attribute.start!).search(BLANK_LINE);
+        if (offset !== -1) {
+          start = previous.end! + offset;
+          close(start);
+        }
+      }
       attributes.push(attribute);
     }
   }
@@ -143,14 +183,68 @@ function getSegments(element: JSXOpeningElement, compare: Compare): Segment[] {
   return segments;
 }
 
-/** Moving attributes around a comment would detach it from what it describes. */
-function hasCommentBetweenAttributes(segment: Segment, comments: readonly Comment[]): boolean {
+/** Finds the comments of a segment that are not inside the value of an attribute. */
+function getCommentsBetweenAttributes(segment: Segment, comments: readonly Comment[]): Comment[] {
+  const found: Comment[] = [];
   for (let i = findFrom(comments, segment.start); i < comments.length; i++) {
-    const comment = toRange(comments[i]!);
-    if (comment.start >= segment.end) return false;
-    if (!segment.attributes.some((attribute) => contains(toRange(attribute), comment))) return true;
+    const comment = comments[i]!;
+    if (comment.start! >= segment.end) break;
+    if (!segment.attributes.some((attribute) => contains(toRange(attribute), toRange(comment)))) {
+      found.push(comment);
+    }
   }
-  return false;
+  return found;
+}
+
+/**
+ * Extends the range of each attribute to its comments: the ones above it, and the ones that follow
+ * it on the same line. The others are about the element or a spread, so they stay where they are.
+ */
+function getRangesWithComments(code: string, segment: Segment, comments: Comment[]): Range[] {
+  const ranges = segment.attributes.map(toRange);
+  const isSameLine = (start: number, end: number) => !code.slice(start, end).includes('\n');
+
+  for (const comment of comments) {
+    const { start, end } = toRange(comment);
+    const nextIndex = segment.attributes.findIndex((attribute) => attribute.start! >= end);
+    const previousIndex = (nextIndex === -1 ? ranges.length : nextIndex) - 1;
+    const next = ranges[nextIndex];
+    const previous = ranges[previousIndex];
+
+    const followsPrevious = isSameLine(previous?.end ?? segment.start, start);
+    const precedesNext = next !== undefined && isSameLine(end, next.start);
+
+    if (followsPrevious && !precedesNext) {
+      if (previous) previous.end = end;
+    } else if (next) {
+      next.start = Math.min(next.start, start);
+    }
+  }
+  return ranges;
+}
+
+function getMoves(
+  code: string,
+  segment: Segment,
+  allComments: readonly Comment[],
+  mode: SortOptions['jsxAttrSortComments'],
+): Move[] {
+  const comments = getCommentsBetweenAttributes(segment, allComments);
+  // By default, do not guess which attribute a comment is about
+  if (comments.length > 0 && mode === 'skip') return [];
+
+  const ranges = getRangesWithComments(code, segment, comments);
+  // Each attribute needs its own line, or a line comment could hide what comes after it
+  const lineBreak = (start: number, end: number) =>
+    comments.length === 0 || code.slice(start, end).includes('\n') ? '' : '\n';
+
+  return ranges.map(({ start, end }, index) => ({
+    start,
+    end,
+    from: ranges[segment.attributes.indexOf(segment.sorted[index]!)]!,
+    prefix: index === 0 ? lineBreak(segment.start, start) : '',
+    suffix: lineBreak(end, ranges[index + 1]?.start ?? segment.end),
+  }));
 }
 
 function applyMoves(code: string, moves: Move[]): string {
@@ -164,7 +258,8 @@ function applyMoves(code: string, moves: Move[]): string {
       const move = moves[i]!;
       if (move.start >= end) break;
       if (move.start < position) continue;
-      output += code.slice(position, move.start) + render(move.from);
+      output += code.slice(position, move.start);
+      output += move.prefix + render(move.from) + move.suffix;
       position = move.end;
     }
     return output + code.slice(position, end);
@@ -185,26 +280,21 @@ export function sortAttributes(code: string, dialect: Dialect, options: SortOpti
   if (!ast) return code;
 
   const compare = createCompare(options.jsxAttrSortFirst, options.jsxAttrSortLast);
+  const isIgnoredElement = createNameMatcher(options.jsxAttrSortIgnoreElements);
   const comments = ast.comments ?? [];
   const segments: Segment[] = [];
 
   visit(ast.program, (node) => {
-    if (node.type === 'JSXOpeningElement' && node.attributes.length > 1) {
-      segments.push(...getSegments(node, compare));
-    }
+    if (node.type !== 'JSXOpeningElement' || node.attributes.length < 2) return;
+    if (!isIgnoredElement(getElementName(node.name)))
+      segments.push(...getSegments(code, node, compare, options.jsxAttrSortKeepGroups));
   });
   if (segments.length === 0) return code;
 
   const ignored = findIgnoredRanges(ast.program, comments);
   const moves = segments
     .filter((segment) => !ignored.some((range) => contains(range, segment)))
-    .filter((segment) => !hasCommentBetweenAttributes(segment, comments))
-    .flatMap(({ attributes, sorted }) =>
-      attributes.map((attribute, index) => ({
-        ...toRange(attribute),
-        from: toRange(sorted[index]!),
-      })),
-    );
+    .flatMap((segment) => getMoves(code, segment, comments, options.jsxAttrSortComments));
 
   return moves.length === 0 ? code : applyMoves(code, moves);
 }

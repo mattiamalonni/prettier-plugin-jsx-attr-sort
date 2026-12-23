@@ -5,6 +5,9 @@ const sort = (code: string, options: Partial<SortOptions> = {}) =>
   sortAttributes(code, 'typescript', {
     jsxAttrSortFirst: ['key', 'ref'],
     jsxAttrSortLast: [],
+    jsxAttrSortIgnoreElements: [],
+    jsxAttrSortComments: 'skip',
+    jsxAttrSortKeepGroups: false,
     ...options,
   });
 
@@ -171,5 +174,133 @@ describe('Order', () => {
     expect(sort('<A b xlink:href a />', { jsxAttrSortFirst: ['xlink:*', '.'] })).toBe(
       '<A xlink:href a b />',
     );
+  });
+});
+
+describe('Groups', () => {
+  it('should place the attributes without a value where asked', () => {
+    const code = '<A z b="1" disabled key="k" a="2" />';
+    expect(sort(code, { jsxAttrSortFirst: ['key', '<shorthand>'] })).toBe(
+      '<A key="k" disabled z a="2" b="1" />',
+    );
+    expect(sort(code, { jsxAttrSortLast: ['<shorthand>', 'b'] })).toBe(
+      '<A key="k" a="2" disabled z b="1" />',
+    );
+  });
+
+  it('should prefer an exact name over a pattern of the other list', () => {
+    const options = { jsxAttrSortFirst: ['data-*'], jsxAttrSortLast: ['data-testid'] };
+    expect(sort('<A data-testid z data-a />', options)).toBe('<A data-a z data-testid />');
+  });
+});
+
+describe('Ignored elements', () => {
+  const options = { jsxAttrSortIgnoreElements: ['Trans', 'motion.*', 'svg:a'] };
+
+  it.each(['Trans', 'motion.div', 'motion.a.b', 'svg:a'])('should leave %s alone', (name) => {
+    expect(sort(`<${name} b a={<B d c />} />`, options)).toBe(`<${name} b a={<B c d />} />`);
+  });
+
+  it('should sort the others', () => {
+    expect(sort('<motion b a />', options)).toBe('<motion a b />');
+  });
+
+  it('should leave the code after a comment alone', () => {
+    const code = `<>
+  {/* jsx-attr-sort-ignore */}
+  <A b a><B b a /></A>
+  <C b a />
+</>`;
+    expect(sort(code)).toBe(code.replace('<C b a />', '<C a b />'));
+  });
+});
+
+const move = (code: string) =>
+  sort(code, { jsxAttrSortComments: 'move' })
+    .split('\n')
+    .map((line) => line.trim())
+    .filter(Boolean);
+
+describe('Comments', () => {
+  it('should move the comments above an attribute and on its line', () => {
+    const code = `<A
+  // about c
+  // @ts-expect-error
+  c={1}
+  b // about b
+  /* about a */
+  a
+/>`;
+    expect(move(code)).toEqual([
+      '<A',
+      '/* about a */',
+      'a',
+      'b // about b',
+      '// about c',
+      '// @ts-expect-error',
+      'c={1}',
+      '/>',
+    ]);
+  });
+
+  it('should keep the comments about the element and the spreads', () => {
+    const code = `<A // element
+  c
+  b
+  // spread
+  {...x} // spread too
+  e
+  d
+  // end
+/>`;
+    expect(move(code)).toEqual([
+      '<A // element',
+      'b',
+      'c',
+      '// spread',
+      '{...x} // spread too',
+      'd',
+      'e',
+      '// end',
+      '/>',
+    ]);
+  });
+
+  it('should never let a line comment hide an attribute', () => {
+    expect(move('<A c b // b\n a />')).toEqual(['<A', 'a', 'b // b', 'c', '/>']);
+    expect(move('<A c /* b */ b a />')).toEqual(['<A', 'a', '/* b */ b', 'c', '/>']);
+  });
+
+  it('should sort inside the attributes that move', () => {
+    expect(move('<A\n // b\n b={<B d c />}\n a />')).toEqual([
+      '<A',
+      'a',
+      '// b',
+      'b={<B c d />}',
+      '/>',
+    ]);
+  });
+});
+
+describe('Blank lines', () => {
+  const code = `<A
+  d
+  c
+
+  // group
+  b
+  a
+/>`;
+
+  it('should separate groups when asked', () => {
+    const options = { jsxAttrSortKeepGroups: true };
+    expect(sort(code, options)).toBe(code.replace('d\n  c', 'c\n  d'));
+    expect(sort(code, { ...options, jsxAttrSortComments: 'move' })).toBe(
+      code.replace('d\n  c', 'c\n  d').replace('// group\n  b\n  a', 'a\n  // group\n  b'),
+    );
+  });
+
+  it('should be ignored by default', () => {
+    expect(sort('<A\n  b\n\n  a\n/>')).toBe('<A\n  a\n\n  b\n/>');
   });
 });

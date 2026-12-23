@@ -11,10 +11,23 @@ import { sortAttributes, type Dialect } from './sort-attributes.ts';
 type MaybeLazyParser = Parser | (() => Parser | Promise<Parser>);
 
 export interface JsxAttrSortOptions {
-  /** Attributes to place first, in this order. `*` matches any characters, as in `data-*`. */
+  /**
+   * Attributes to place first, in this order. `*` matches any characters, as in `data-*`, and
+   * `<shorthand>` stands for the attributes without a value.
+   */
   jsxAttrSortFirst: string[];
-  /** Attributes to place last, in this order. `*` matches any characters, as in `on*`. */
+  /** Attributes to place last, in this order. It supports the same patterns. */
   jsxAttrSortLast: string[];
+  /** Elements to leave as they are. `*` matches any characters, as in `motion.*`. */
+  jsxAttrSortIgnoreElements: string[];
+  /**
+   * What to do with attributes that have comments between them:
+   * - `skip`: leave them as they are
+   * - `move`: sort them, and move each comment together with its attribute
+   */
+  jsxAttrSortComments: 'skip' | 'move';
+  /** Whether a blank line starts a new group of attributes, which is sorted on its own. */
+  jsxAttrSortKeepGroups: boolean;
 }
 
 declare module 'prettier' {
@@ -35,6 +48,29 @@ export const options: Record<keyof JsxAttrSortOptions, SupportOption> = {
     array: true,
     default: [{ value: [] }],
     description: 'Attributes to place last, in this order. "*" matches any characters.',
+  },
+  jsxAttrSortIgnoreElements: {
+    type: 'string',
+    category: 'JSX',
+    array: true,
+    default: [{ value: [] }],
+    description: 'Elements to leave as they are. "*" matches any characters.',
+  },
+  jsxAttrSortComments: {
+    type: 'choice',
+    category: 'JSX',
+    default: 'skip',
+    description: 'What to do with attributes that have comments between them.',
+    choices: [
+      { value: 'skip', description: 'Leave them as they are.' },
+      { value: 'move', description: 'Move each comment together with its attribute.' },
+    ],
+  },
+  jsxAttrSortKeepGroups: {
+    type: 'boolean',
+    category: 'JSX',
+    default: false,
+    description: 'Sort the attributes between two blank lines on their own.',
   },
 };
 
@@ -107,15 +143,24 @@ const lazy =
 
 const babel = () => import('prettier/plugins/babel');
 const acorn = () => import('prettier/plugins/acorn');
+// Optional: these parsers can be selected only when their plugin is installed
+const oxc = () => import('@prettier/plugin-oxc') as Promise<{ parsers: Record<string, Parser> }>;
+const hermes = () =>
+  import('@prettier/plugin-hermes') as Promise<{ parsers: Record<string, Parser> }>;
 
 // Prettier loads its own parsers in the same way, but its types do not mention it
 export const parsers = {
+  // The JSX blocks of MDX files
+  __js_expression: lazy('__js_expression', 'flow', babel),
   acorn: lazy('acorn', 'flow', acorn),
   babel: lazy('babel', 'flow', babel),
   'babel-flow': lazy('babel-flow', 'flow', babel),
   'babel-ts': lazy('babel-ts', 'typescript', babel),
   espree: lazy('espree', 'flow', acorn),
   flow: lazy('flow', 'flow', () => import('prettier/plugins/flow')),
+  hermes: lazy('hermes', 'flow', hermes),
   meriyah: lazy('meriyah', 'flow', () => import('prettier/plugins/meriyah')),
+  oxc: lazy('oxc', 'flow', oxc),
+  'oxc-ts': lazy('oxc-ts', 'typescript', oxc),
   typescript: lazy('typescript', 'typescript', () => import('prettier/plugins/typescript')),
 } as unknown as Record<string, Parser>;
